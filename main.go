@@ -3,19 +3,19 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
+	"net"
 	"strings"
 )
 
-func check(e error) {
+func check(e error) error {
 	if e != nil {
-		panic(e)
+		return fmt.Errorf("error: %s", e)
 	}
+	return nil
 }
 
 func getLinesChannel(f io.ReadCloser) <-chan string {
 	linesChannel := make(chan string)
-
 	go func() {
 		defer close(linesChannel)
 		defer f.Close()
@@ -24,7 +24,6 @@ func getLinesChannel(f io.ReadCloser) <-chan string {
 		buf := make([]byte, 8)
 		for {
 			data, err := f.Read(buf)
-
 			if data > 0 {
 				parts := strings.Split(string(buf[:data]), "\n")
 				for i := 0; i < len(parts)-1; i++ {
@@ -48,10 +47,19 @@ func getLinesChannel(f io.ReadCloser) <-chan string {
 }
 
 func main() {
-	file, err := os.Open("messages.txt")
+	ln, err := net.Listen("tcp", ":42069")
 	check(err)
-	lines := getLinesChannel(file)
-	for line := range lines {
-		fmt.Printf("read: %s\n", line)
+
+	defer ln.Close()
+	for {
+		conn, err := ln.Accept()
+		check(err)
+		fmt.Println("Connection started")
+
+		lines := getLinesChannel(conn)
+		for line := range lines {
+			fmt.Println(line)
+		}
+		fmt.Println("Connection closed")
 	}
 }
